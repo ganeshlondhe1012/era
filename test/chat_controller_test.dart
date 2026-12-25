@@ -91,8 +91,8 @@ void main() {
 
     test('explains what to do when there is no model', () async {
       final app = await startApp();
-      app.ai.models = [];
-      await app.settings.setModel('');
+      app.ai.models = []; // the chosen model was uninstalled
+      await app.settings.refreshModels();
       await app.chat.sendMessage('Hi');
 
       expect(app.chat.messages.last.text, contains('Start Ollama'));

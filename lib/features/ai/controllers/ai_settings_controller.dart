@@ -37,9 +37,10 @@ class AISettingsController extends ChangeNotifier {
     }
 
     // Pick a model if none is chosen yet or the chosen one was uninstalled.
-    if (_availableModels.isNotEmpty &&
-        !_availableModels.contains(_settings.model)) {
-      _settings = _settings.copyWith(model: _availableModels.first);
+    if (_providerAvailable && !_availableModels.contains(_settings.model)) {
+      _settings = _settings.copyWith(
+        model: _availableModels.isEmpty ? '' : _availableModels.first,
+      );
     }
 
     notifyListeners();

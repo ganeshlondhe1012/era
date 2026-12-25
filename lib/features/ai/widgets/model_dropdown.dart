@@ -18,9 +18,11 @@ class ModelDropdown extends StatelessWidget {
             leading: const Icon(Icons.model_training_outlined),
             title: const Text('Model'),
             subtitle: Text(
-              connected
-                  ? 'Select the model to use'
-                  : 'AI provider is not available',
+              !connected
+                  ? 'AI provider is not available'
+                  : models.isEmpty
+                  ? 'No chat model installed. Run: ollama pull phi3:mini'
+                  : 'Select the model to use',
             ),
             trailing: SizedBox(
               width: 220,

@@ -227,7 +227,7 @@ class ChatController extends ChangeNotifier {
       if (_aiSettings.settings.model.isEmpty) await _aiSettings.refreshModels();
       if (_aiSettings.settings.model.isEmpty) {
         throw Exception(
-          'No model found. Start Ollama and install a chat model first.',
+          'No chat model found. Start Ollama and run: ollama pull phi3:mini',
         );
       }
 
