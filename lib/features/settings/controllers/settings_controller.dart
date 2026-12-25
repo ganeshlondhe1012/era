@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import '../models/app_settings.dart';
 import '../services/settings_service.dart';
@@ -41,6 +41,14 @@ class SettingsController extends ChangeNotifier {
     if (_settings.themeMode == mode) return;
 
     _settings = _settings.copyWith(themeMode: mode);
+
+    notifyListeners();
+
+    await _service.saveSettings(_settings);
+  }
+
+  Future<void> setAccentColor(Color color) async {
+    _settings = _settings.copyWith(accentColor: color.toARGB32());
 
     notifyListeners();
 

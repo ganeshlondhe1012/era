@@ -7,39 +7,27 @@ import '../models/chat.dart';
 class ChatExportService {
   const ChatExportService();
 
+  /// Saves the chat as a Markdown file in the user's documents folder.
   Future<File> exportMarkdown(Chat chat) async {
     final directory = await getApplicationDocumentsDirectory();
 
-    final safeTitle = chat.title
-        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
-        .trim();
+    var name = chat.title.replaceAll(RegExp(r'[\\/:*?"<>|\n]'), '_').trim();
+    if (name.length > 60) name = name.substring(0, 60).trim();
 
-    final file = File('${directory.path}/$safeTitle.md');
+    // The id keeps chats with the same title from overwriting each other.
+    final file = File('${directory.path}/${name}_${chat.id}.md');
 
-    final buffer = StringBuffer();
-
-    buffer.writeln('# ${chat.title}');
-    buffer.writeln();
-
-    buffer.writeln('Created: ${chat.createdAt}');
-
-    buffer.writeln();
-
-    buffer.writeln('---');
-    buffer.writeln();
+    final buffer = StringBuffer()
+      ..writeln('# ${chat.title}\n')
+      ..writeln('Created: ${chat.createdAt}\n')
+      ..writeln('---\n');
 
     for (final message in chat.messages) {
-      buffer.writeln(message.isUser ? '## You' : '## Era');
-
-      buffer.writeln();
-
-      buffer.writeln(message.text);
-
-      buffer.writeln();
+      buffer
+        ..writeln(message.isUser ? '## You\n' : '## Era\n')
+        ..writeln('${message.text}\n');
     }
 
-    await file.writeAsString(buffer.toString());
-
-    return file;
+    return file.writeAsString(buffer.toString());
   }
 }

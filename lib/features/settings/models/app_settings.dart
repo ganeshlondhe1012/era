@@ -12,16 +12,22 @@ enum AppThemeMode {
 }
 
 class AppSettings {
-  const AppSettings({required this.themeMode});
+  const AppSettings({required this.themeMode, this.accentColor = 0xFF2196F3});
 
   final AppThemeMode themeMode;
 
-  AppSettings copyWith({AppThemeMode? themeMode}) {
-    return AppSettings(themeMode: themeMode ?? this.themeMode);
+  /// Color of the Custom theme, stored as 0xAARRGGBB.
+  final int accentColor;
+
+  AppSettings copyWith({AppThemeMode? themeMode, int? accentColor}) {
+    return AppSettings(
+      themeMode: themeMode ?? this.themeMode,
+      accentColor: accentColor ?? this.accentColor,
+    );
   }
 
   Map<String, dynamic> toJson() {
-    return {'themeMode': themeMode.name};
+    return {'themeMode': themeMode.name, 'accentColor': accentColor};
   }
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -32,7 +38,10 @@ class AppSettings {
       orElse: () => AppThemeMode.system,
     );
 
-    return AppSettings(themeMode: mode);
+    return AppSettings(
+      themeMode: mode,
+      accentColor: json['accentColor'] as int? ?? defaults.accentColor,
+    );
   }
 
   static const defaults = AppSettings(themeMode: AppThemeMode.system);

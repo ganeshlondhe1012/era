@@ -1,78 +1,39 @@
 import '../models/memory.dart';
 
+/// Finds simple facts about the user in a message, such as "My name is Sam".
 class MemoryExtractor {
   const MemoryExtractor();
 
+  // Each pattern captures the text up to the end of the sentence.
+  static final _patterns = {
+    'Name': RegExp(r'^my name is ([^.,!?\n]+)', caseSensitive: false),
+    'About': RegExp(r'^i am (an? [^.,!?\n]+)', caseSensitive: false),
+    'Likes': RegExp(r'^i like ([^.!?\n]+)', caseSensitive: false),
+    'Favorite language': RegExp(
+      r'^my favorite language is ([^,!?\n]+)',
+      caseSensitive: false,
+    ),
+  };
+
   List<Memory> extract(String prompt) {
+    final now = DateTime.now();
     final memories = <Memory>[];
 
-    final text = prompt.trim();
+    _patterns.forEach((key, pattern) {
+      final value = pattern.firstMatch(prompt.trim())?.group(1)?.trim();
 
-    final lower = text.toLowerCase();
-
-    if (lower.startsWith('my name is ')) {
-      final value = text.substring(11).trim();
-
-      if (value.isNotEmpty) {
+      if (value != null && value.isNotEmpty) {
         memories.add(
           Memory(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            key: 'user_name',
+            id: now.microsecondsSinceEpoch.toString(),
+            key: key,
             value: value,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
+            createdAt: now,
+            updatedAt: now,
           ),
         );
       }
-    }
-
-    if (lower.startsWith('i am ')) {
-      final value = text.substring(5).trim();
-
-      if (value.isNotEmpty) {
-        memories.add(
-          Memory(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            key: 'user_name',
-            value: value,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-        );
-      }
-    }
-
-    if (lower.startsWith('i like ')) {
-      final value = text.substring(7).trim();
-
-      if (value.isNotEmpty) {
-        memories.add(
-          Memory(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            key: 'user_name',
-            value: value,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-        );
-      }
-    }
-
-    if (lower.startsWith('my favorite language is ')) {
-      final value = text.substring(24).trim();
-
-      if (value.isNotEmpty) {
-        memories.add(
-          Memory(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            key: 'user_name',
-            value: value,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-        );
-      }
-    }
+    });
 
     return memories;
   }

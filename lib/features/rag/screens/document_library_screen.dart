@@ -29,15 +29,15 @@ class DocumentLibraryScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  '${controller.documentCount} document(s) • ${controller.indexedChunks} indexed chunk(s)\nEmbeddings: Ollama/${'nomic-embed-text'}',
+                  '${controller.documents.length} document(s) • ${controller.indexedChunks} indexed chunk(s)\nEmbeddings: Ollama/nomic-embed-text',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
               if (controller.isImporting) const LinearProgressIndicator(),
               Expanded(
-                child: controller.hasDocuments
+                child: controller.documents.isNotEmpty
                     ? ListView.separated(
-                        itemCount: controller.documentCount,
+                        itemCount: controller.documents.length,
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final document = controller.documents[index];
@@ -56,7 +56,8 @@ class DocumentLibraryScreen extends StatelessWidget {
                             trailing: IconButton(
                               tooltip: 'Remove',
                               icon: const Icon(Icons.delete_outline),
-                              onPressed: () => controller.deleteDocument(document.id),
+                              onPressed: () =>
+                                  _delete(context, controller, document.id),
                             ),
                           );
                         },
@@ -94,20 +95,36 @@ class DocumentLibraryScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _import(BuildContext context, DocumentController controller) async {
+  Future<void> _import(
+    BuildContext context,
+    DocumentController controller,
+  ) async {
     try {
-      await controller.importPickedDocument();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Document indexed successfully.')),
-        );
+      final imported = await controller.importDocument();
+
+      if (imported && context.mounted) {
+        _showMessage(context, 'Document indexed successfully.');
       }
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Import failed: $e')),
-        );
-      }
+      if (context.mounted) _showMessage(context, 'Import failed: $e');
     }
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    DocumentController controller,
+    String documentId,
+  ) async {
+    try {
+      await controller.deleteDocument(documentId);
+    } catch (e) {
+      if (context.mounted) _showMessage(context, 'Remove failed: $e');
+    }
+  }
+
+  void _showMessage(BuildContext context, String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text.replaceFirst('Exception: ', ''))),
+    );
   }
 }

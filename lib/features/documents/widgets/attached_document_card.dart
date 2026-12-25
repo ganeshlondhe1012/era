@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:provider/provider.dart';
+
+import '../../ai/controllers/ai_settings_controller.dart';
+import '../../chat/services/prompt_builder.dart';
 import '../models/document_attachment.dart';
 
 class AttachedDocumentCard extends StatelessWidget {
@@ -15,6 +19,10 @@ class AttachedDocumentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
+    final limit = PromptBuilder.maxDocumentCharacters(
+      context.watch<AISettingsController>().settings.contextLength,
+    );
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -40,7 +48,11 @@ class AttachedDocumentCard extends StatelessWidget {
                   const SizedBox(height: 4),
 
                   Text(
-                    "${document.characterCount} characters",
+                    document.characterCount > limit
+                        ? 'Long document: only the first $limit of '
+                              '${document.characterCount} characters are used. '
+                              'Raise Context Length in Settings to use more.'
+                        : '${document.characterCount} characters',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],

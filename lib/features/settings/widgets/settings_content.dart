@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
+
 import '../controllers/settings_controller.dart';
 import '../models/app_settings.dart';
 import '../models/settings_category.dart';
@@ -75,12 +77,26 @@ class _GeneralSettings extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            const Card(
+            Card(
               child: ListTile(
-                enabled: false,
-                leading: Icon(Icons.color_lens_outlined),
-                title: Text('Accent Color'),
-                subtitle: Text('Coming soon'),
+                leading: const Icon(Icons.color_lens_outlined),
+                title: const Text('Accent Color'),
+                subtitle: const Text('Used by the Custom theme.'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final color in AppTheme.accentColors)
+                      IconButton(
+                        icon: Icon(
+                          controller.settings.accentColor == color.toARGB32()
+                              ? Icons.check_circle
+                              : Icons.circle,
+                          color: color,
+                        ),
+                        onPressed: () => controller.setAccentColor(color),
+                      ),
+                  ],
+                ),
               ),
             ),
 
@@ -201,6 +217,31 @@ class _ChatSettings extends StatelessWidget {
             const SizedBox(height: 16),
 
             //------------------------------------------------------------------
+            // Memory
+            //------------------------------------------------------------------
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.psychology_outlined),
+                title: const Text('Saved Memory'),
+                subtitle: Text(
+                  controller.memories.isEmpty
+                      ? 'Era remembers facts like "My name is Sam".'
+                      : controller.memories
+                            .map((memory) => '${memory.key}: ${memory.value}')
+                            .join('\n'),
+                ),
+                trailing: TextButton(
+                  onPressed: controller.memories.isEmpty
+                      ? null
+                      : controller.clearMemories,
+                  child: const Text('Clear'),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            //------------------------------------------------------------------
             // Export
             //------------------------------------------------------------------
             Card(
@@ -210,14 +251,18 @@ class _ChatSettings extends StatelessWidget {
                 subtitle: const Text('Export every conversation as Markdown.'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
-                  await controller.exportAllChats();
+                  var result = 'Chats exported to your documents folder.';
+
+                  try {
+                    await controller.exportAllChats();
+                  } catch (e) {
+                    result = 'Export failed: $e';
+                  }
 
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Chats exported successfully.'),
-                      ),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(result)));
                   }
                 },
               ),

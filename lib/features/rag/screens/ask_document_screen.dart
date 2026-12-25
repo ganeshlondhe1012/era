@@ -1,9 +1,8 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/ask_documents_controller.dart';
-import '../../chat/controllers/chat_controller.dart';
+import '../../ai/controllers/ai_settings_controller.dart';
 
 class AskDocumentsScreen extends StatefulWidget {
   const AskDocumentsScreen({super.key});
@@ -14,8 +13,6 @@ class AskDocumentsScreen extends StatefulWidget {
 
 class _AskDocumentsScreenState extends State<AskDocumentsScreen> {
   final TextEditingController _controller = TextEditingController();
-  bool _isGenerating = false;
-  String _response = '';
 
   @override
   void dispose() {
@@ -24,44 +21,16 @@ class _AskDocumentsScreenState extends State<AskDocumentsScreen> {
   }
 
   Future<void> _ask() async {
-    final question = _controller.text.trim();
-    if (question.isEmpty || _isGenerating) return;
+    final documents = context.read<AskDocumentsController>();
+    final aiSettings = context.read<AISettingsController>();
 
-    final selectedModel = context.read<ChatController>().selectedModel;
-    if (selectedModel == null) {
-      setState(() => _response = 'No Ollama chat model is available. Start Ollama and install a model first.');
-      return;
-    }
+    // Ollama may have been started after Era, so look for models again.
+    if (aiSettings.settings.model.isEmpty) await aiSettings.refreshModels();
 
-    final ragController = context.read<AskDocumentsController>();
-
-    setState(() {
-      _response = '';
-      _isGenerating = true;
-    });
-
-    try {
-      final result = await ragController.query(
-        question: question,
-        model: selectedModel,
-      );
-
-      if (!mounted || result == null) return;
-
-      setState(() {
-        _response = result.answer;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _response = 'RAG error: $e';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isGenerating = false);
-      }
-    }
+    await documents.ask(
+      question: _controller.text,
+      model: aiSettings.settings.model,
+    );
   }
 
   @override
@@ -74,16 +43,17 @@ class _AskDocumentsScreenState extends State<AskDocumentsScreen> {
       body: Column(
         children: [
           Expanded(
-            child: Padding(
+            child: Container(
+              alignment: Alignment.topLeft,
               padding: const EdgeInsets.all(16),
               child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _response.isEmpty
-                          ? 'Ask a question about your imported documents.'
-                          : _response,
+                    SelectableText(
+                      controller.error ??
+                          result?.answer ??
+                          'Ask a question about your imported documents.',
                     ),
                     if (result != null && result.sources.isNotEmpty) ...[
                       const SizedBox(height: 24),
@@ -123,7 +93,7 @@ class _AskDocumentsScreenState extends State<AskDocumentsScreen> {
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
-                  onPressed: _isGenerating ? null : _ask,
+                  onPressed: controller.isSearching ? null : _ask,
                   child: const Icon(Icons.send),
                 ),
               ],

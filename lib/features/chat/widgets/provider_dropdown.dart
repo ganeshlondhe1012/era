@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../ai/controllers/ai_settings_controller.dart';
-import '../../ai/models/ai_provider.dart';
+import '../../ai/models/ai_engine.dart';
 
 class ProviderDropdown extends StatelessWidget {
   const ProviderDropdown({super.key});
@@ -19,31 +19,36 @@ class ProviderDropdown extends StatelessWidget {
 
             subtitle: const Text('Select the inference engine'),
 
-            trailing: DropdownButton<AIProvider>(
-              value: controller.settings.provider,
+            trailing: DropdownButton<AIEngine>(
+              value: controller.settings.engine,
 
               underline: const SizedBox(),
 
-              onChanged: (provider) {
-                if (provider == null) return;
+              onChanged: (engine) {
+                if (engine == null) return;
 
-                controller.setProvider(provider);
+                controller.setEngine(engine);
               },
 
-              items: AIProvider.values.map((provider) {
+              items: AIEngine.values.map((engine) {
                 return DropdownMenuItem(
-                  value: provider,
+                  value: engine,
+                  enabled: engine.isSupported,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        provider.isOffline ? Icons.computer : Icons.cloud,
+                        engine.isOffline ? Icons.computer : Icons.cloud,
                         size: 18,
                       ),
 
                       const SizedBox(width: 8),
 
-                      Text(provider.displayName),
+                      Text(
+                        engine.isSupported
+                            ? engine.displayName
+                            : '${engine.displayName} (planned)',
+                      ),
                     ],
                   ),
                 );

@@ -126,12 +126,13 @@ Instead of focusing only on adding features quickly, Era focuses on building a s
 | Offline Chat | ✅ |
 | Streaming Responses | ✅ |
 | Chat History | ✅ |
-| Memory Foundation | ✅ |
+| Memory | ✅ |
 | Document Support | ✅ |
 | RAG MVP | ✅ |
 | AI Tools | 🚧 |
 | Voice | 📅 Planned |
-| Multi-model | 🚧 |
+| Choose any installed Ollama model | ✅ |
+| Other AI providers (LM Studio, OpenAI, ...) | 📅 Planned |
 
 ---
 
@@ -145,18 +146,17 @@ Instead of focusing only on adding features quickly, Era focuses on building a s
 - Markdown response rendering
 - Chat history management
 
-### Memory (Foundation)
+### Memory
 
-- Local memory storage
-- Basic memory extraction
-- Memory management architecture
+- Remembers simple facts: "My name is ...", "I am a ...", "I like ...", "My favorite language is ..."
+- Uses them in every chat
+- View and clear them in Settings > Chat
 
 ### Documents
 
-- Document attachment
-- Text extraction
-- PDF support for the existing document-attachment feature
-- Foundation for document understanding
+- Attach a PDF, DOCX, TXT or Markdown file to a chat
+- The text is sent to the model with each message until you remove the file
+- Long files are cut to fit the Context Length setting
 
 ### Retrieval-Augmented Generation (RAG)
 
@@ -185,10 +185,10 @@ lib/
 │
 ├── core/
 │   ├── ai/
-│   ├── theme/
-│   └── utilities/
+│   └── theme/
 │
 ├── features/
+│   ├── ai/
 │   ├── chat/
 │   ├── memory/
 │   ├── documents/
@@ -309,6 +309,7 @@ or manually:
 ```bash
 cd python_rag
 python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8787
 ```
@@ -319,9 +320,14 @@ Ollama provider directly.
 
 ### Verification status
 
-The Python backend source passes Python syntax checks and has unit tests for the
-core chunking and cosine-similarity logic. A full Flutter build and live Ollama
-end-to-end test still require the corresponding runtimes to be installed.
+Run the tests with:
+
+```bash
+flutter test
+cd python_rag && python -m pytest app/test_rag_unit.py
+```
+
+The tests use a stand-in for Ollama, so they do not check real model answers.
 
 ## Current Limitations
 
@@ -329,7 +335,7 @@ Era is still an early-stage project.
 
 Some areas are intentionally simple and will improve over time:
 
-- Memory retrieval is rule-based.
+- Memory only understands a few fixed sentences.
 - RAG currently supports TXT/Markdown ingestion, local Ollama embeddings, local vector persistence, and cosine-similarity retrieval.
 - AI tools are not implemented yet.
 - Windows is the primary supported platform.

@@ -1,12 +1,13 @@
-
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sqlite3
 from pathlib import Path
 from typing import Any
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 import httpx
 import numpy as np
@@ -24,6 +25,7 @@ DEFAULT_TOP_K = int(os.getenv("DEFAULT_TOP_K", "5"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
+EMBED_BATCH_SIZE = 64
 
 
 class QueryRequest(BaseModel):
@@ -66,11 +68,17 @@ app = FastAPI(
 )
 
 
-def db() -> sqlite3.Connection:
+@contextmanager
+def db() -> Iterator[sqlite3.Connection]:
+    """Open the database, save the changes if all went well, then close it."""
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
@@ -136,14 +144,30 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     return score if np.isfinite(score) else -1.0
 
 
+async def ollama_post(path: str, body: dict[str, Any], timeout: float) -> httpx.Response:
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            return await client.post(f"{OLLAMA_BASE_URL}{path}", json=body)
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Ollama took too long to answer.") from exc
+    except httpx.TransportError as exc:
+        raise HTTPException(
+            status_code=503, detail="Ollama is not running. Start it with: ollama serve"
+        ) from exc
+
+
 async def ollama_embed(texts: list[str]) -> list[list[float]]:
-    if not texts:
-        return []
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(
-            f"{OLLAMA_BASE_URL}/api/embed",
-            json={"model": EMBEDDING_MODEL, "input": texts},
-        )
+    # Large documents are sent in small batches so no single request times out.
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), EMBED_BATCH_SIZE):
+        vectors += await embed_batch(texts[start : start + EMBED_BATCH_SIZE])
+    return vectors
+
+
+async def embed_batch(texts: list[str]) -> list[list[float]]:
+    response = await ollama_post(
+        "/api/embed", {"model": EMBEDDING_MODEL, "input": texts}, timeout=300.0
+    )
     if response.status_code != 200:
         raise HTTPException(
             status_code=502,
@@ -157,15 +181,15 @@ async def ollama_embed(texts: list[str]) -> list[list[float]]:
 
 
 async def ollama_generate(model: str, prompt: str) -> str:
-    async with httpx.AsyncClient(timeout=300.0) as client:
-        response = await client.post(
-            f"{OLLAMA_BASE_URL}/api/chat",
-            json={
-                "model": model,
-                "stream": False,
-                "messages": [{"role": "user", "content": prompt}],
-            },
-        )
+    response = await ollama_post(
+        "/api/chat",
+        {
+            "model": model,
+            "stream": False,
+            "messages": [{"role": "user", "content": prompt}],
+        },
+        timeout=600.0,
+    )
     if response.status_code != 200:
         raise HTTPException(
             status_code=502,
@@ -233,7 +257,7 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentResponse:
         raise HTTPException(status_code=413, detail="Document exceeds the configured upload size limit.")
 
     try:
-        text = data.decode("utf-8")
+        text = data.decode("utf-8-sig")  # also accepts files saved by Windows Notepad
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Document must be UTF-8 text.") from exc
 
@@ -266,7 +290,7 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentResponse:
                 )
                 conn.execute(
                     "INSERT INTO embeddings(chunk_id, vector_json) VALUES (?, ?)",
-                    (chunk_id, json_dumps(vector)),
+                    (chunk_id, json.dumps(vector)),
                 )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to persist document: {exc}") from exc
@@ -324,7 +348,7 @@ async def rag_query(request: QueryRequest) -> QueryResponse:
 
     scored: list[tuple[float, sqlite3.Row]] = []
     for row in rows:
-        vector = json_loads(row["vector_json"])
+        vector = json.loads(row["vector_json"])
         score = cosine_similarity(query_vector, vector)
         if score >= -1.0:
             scored.append((score, row))
@@ -367,14 +391,3 @@ USER QUESTION
 
     answer = await ollama_generate(request.model.strip(), prompt)
     return QueryResponse(answer=answer, sources=sources)
-
-
-# Small helpers kept local so the service has one serialization format.
-def json_dumps(value: Any) -> str:
-    import json
-    return json.dumps(value, separators=(",", ":"))
-
-
-def json_loads(value: str) -> Any:
-    import json
-    return json.loads(value)

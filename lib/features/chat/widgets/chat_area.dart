@@ -27,133 +27,136 @@ class _ChatAreaState extends State<ChatArea> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Expanded(
-      child: Consumer<ChatController>(
-        builder: (context, controller, _) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
+    return Consumer<ChatController>(
+      builder: (context, controller, _) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
 
-            _scroll.scrollToBottom(animated: controller.messages.length > 1);
-          });
+          _scroll.scrollToBottom(animated: controller.messages.length > 1);
+        });
 
-          if (!controller.hasMessages) {
-            return Container(
-              color: theme.colorScheme.surface,
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(32),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 700),
-                    child: Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(40),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircleAvatar(
-                              radius: 42,
-                              backgroundColor:
-                                  theme.colorScheme.primaryContainer,
-                              child: Icon(
-                                Icons.psychology_alt_rounded,
-                                size: 42,
-                                color: theme.colorScheme.primary,
-                              ),
+        if (!controller.hasMessages) {
+          return Container(
+            color: theme.colorScheme.surface,
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 700),
+                  child: Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(40),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 42,
+                            backgroundColor: theme.colorScheme.primaryContainer,
+                            child: Icon(
+                              Icons.psychology_alt_rounded,
+                              size: 42,
+                              color: theme.colorScheme.primary,
                             ),
+                          ),
 
-                            const SizedBox(height: 28),
+                          const SizedBox(height: 28),
 
-                            Text(
-                              'Welcome to Era',
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          Text(
+                            'Welcome to Era',
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
+                          ),
 
-                            const SizedBox(height: 12),
+                          const SizedBox(height: 12),
 
-                            Text(
-                              'Private Offline AI Assistant',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: theme.colorScheme.primary,
-                              ),
+                          Text(
+                            'Private Offline AI Assistant',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: theme.colorScheme.primary,
                             ),
+                          ),
 
-                            const SizedBox(height: 32),
+                          const SizedBox(height: 32),
 
-                            const _WelcomeItem(
-                              icon: Icons.chat_bubble_outline,
-                              text: 'Ask questions naturally',
-                            ),
+                          const _WelcomeItem(
+                            icon: Icons.chat_bubble_outline,
+                            text: 'Ask questions naturally',
+                          ),
 
-                            const SizedBox(height: 18),
+                          const SizedBox(height: 18),
 
-                            const _WelcomeItem(
-                              icon: Icons.upload_file_outlined,
-                              text: 'Upload PDF, DOCX or TXT files',
-                            ),
+                          const _WelcomeItem(
+                            icon: Icons.upload_file_outlined,
+                            text: 'Upload PDF, DOCX or TXT files',
+                          ),
 
-                            const SizedBox(height: 18),
+                          const SizedBox(height: 18),
 
-                            const _WelcomeItem(
-                              icon: Icons.lock_outline,
-                              text: 'Everything stays on your device',
-                            ),
+                          const _WelcomeItem(
+                            icon: Icons.lock_outline,
+                            text: 'Everything stays on your device',
+                          ),
 
-                            const SizedBox(height: 32),
+                          const SizedBox(height: 32),
 
-                            Text(
-                              'Start a conversation using the prompt box below.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
+                          Text(
+                            'Start a conversation using the prompt box below.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-            );
-          }
-
-          return Container(
-            color: Theme.of(context).colorScheme.surface,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (_scroll.isNearBottom) {
-                  _scroll.enableAutoScroll();
-                } else {
-                  _scroll.disableAutoScroll();
-                }
-
-                return false;
-              },
-              child: ListView.builder(
-                controller: _scroll.scrollController,
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
-                itemCount: controller.messages.length,
-                itemBuilder: (context, index) {
-                  return Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _maxMessageWidth,
-                      ),
-                      child: MessageBubble(message: controller.messages[index]),
-                    ),
-                  );
-                },
-              ),
             ),
           );
-        },
-      ),
+        }
+
+        return Container(
+          color: Theme.of(context).colorScheme.surface,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (_scroll.isNearBottom) {
+                _scroll.enableAutoScroll();
+              } else {
+                _scroll.disableAutoScroll();
+              }
+
+              return false;
+            },
+            child: ListView.builder(
+              controller: _scroll.scrollController,
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
+              itemCount: controller.messages.length,
+              itemBuilder: (context, index) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _maxMessageWidth,
+                    ),
+                    child: MessageBubble(
+                      message: controller.messages[index],
+                      // Only the newest reply can be generated again.
+                      canRegenerate:
+                          index == controller.messages.length - 1 &&
+                          !controller.isGenerating,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -5,6 +5,16 @@ import '../../features/settings/models/app_settings.dart';
 class AppTheme {
   const AppTheme._();
 
+  /// Colors the user can pick for the Custom theme.
+  static const accentColors = <Color>[
+    Color(0xFF2196F3), // blue
+    Color(0xFF009688), // teal
+    Color(0xFF4CAF50), // green
+    Color(0xFFFF9800), // orange
+    Color(0xFFE91E63), // pink
+    Color(0xFF9C27B0), // purple
+  ];
+
   static ThemeData light() {
     return _build(
       brightness: Brightness.light,
@@ -14,51 +24,51 @@ class AppTheme {
     );
   }
 
-  static ThemeData dark() {
+  static ThemeData dark() => _dark(Colors.blue, 0xFF121212, 0xFF1E1E1E);
+
+  /// Theme for the mode picked in the settings.
+  /// "System" is not handled here because Flutter switches it by itself.
+  static ThemeData fromSettings(AppSettings settings) {
+    return switch (settings.themeMode) {
+      AppThemeMode.light => light(),
+      AppThemeMode.system || AppThemeMode.dark => dark(),
+      AppThemeMode.oled => _dark(Colors.blue, 0xFF000000, 0xFF090909),
+      AppThemeMode.midnight => _dark(Colors.indigo, 0xFF0B1026, 0xFF151C3B),
+      AppThemeMode.dracula => _dark(
+        const Color(0xFFBD93F9),
+        0xFF282A36,
+        0xFF343746,
+      ),
+      AppThemeMode.nord => _dark(
+        const Color(0xFF88C0D0),
+        0xFF2E3440,
+        0xFF3B4252,
+      ),
+      AppThemeMode.gruvbox => _dark(
+        const Color(0xFFFABD2F),
+        0xFF282828,
+        0xFF3C3836,
+      ),
+      AppThemeMode.oneDark => _dark(
+        const Color(0xFF61AFEF),
+        0xFF282C34,
+        0xFF31353F,
+      ),
+      AppThemeMode.custom => _dark(
+        Color(settings.accentColor),
+        0xFF121212,
+        0xFF1E1E1E,
+      ),
+    };
+  }
+
+  static ThemeData _dark(Color accent, int background, int card) {
     return _build(
       brightness: Brightness.dark,
-      seedColor: Colors.blue,
-      scaffold: const Color(0xFF121212),
-      card: const Color(0xFF1E1E1E),
+      seedColor: accent,
+      scaffold: Color(background),
+      card: Color(card),
     );
-  }
-
-  static ThemeData oled() {
-    return _build(
-      brightness: Brightness.dark,
-      seedColor: Colors.blue,
-      scaffold: Colors.black,
-      card: const Color(0xFF090909),
-    );
-  }
-
-  static ThemeData system(Brightness brightness) {
-    return brightness == Brightness.dark ? dark() : light();
-  }
-
-  static ThemeData fromMode(AppThemeMode mode, Brightness systemBrightness) {
-    switch (mode) {
-      case AppThemeMode.system:
-        return system(systemBrightness);
-
-      case AppThemeMode.light:
-        return light();
-
-      case AppThemeMode.dark:
-        return dark();
-
-      case AppThemeMode.oled:
-        return oled();
-
-      // Reserved for future themes.
-      case AppThemeMode.midnight:
-      case AppThemeMode.dracula:
-      case AppThemeMode.nord:
-      case AppThemeMode.gruvbox:
-      case AppThemeMode.oneDark:
-      case AppThemeMode.custom:
-        return dark();
-    }
   }
 
   static ThemeData _build({
@@ -70,6 +80,9 @@ class AppTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
+      // The screens are painted with these two colors.
+      surface: scaffold,
+      surfaceContainerHighest: card,
     );
 
     return ThemeData(

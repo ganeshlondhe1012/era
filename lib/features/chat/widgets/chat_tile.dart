@@ -66,7 +66,10 @@ class ChatTile extends StatelessWidget {
 
       subtitle: Text('${chat.messageCount} messages', maxLines: 1),
 
-      trailing: ChatTileMenu(onSelected: onMenuSelected),
+      trailing: ChatTileMenu(
+        isPinned: chat.isPinned,
+        onSelected: onMenuSelected,
+      ),
 
       onTap: onTap,
     );
