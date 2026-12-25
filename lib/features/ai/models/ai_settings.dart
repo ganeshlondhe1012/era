@@ -1,8 +1,8 @@
-import 'ai_provider.dart';
+import 'ai_engine.dart';
 
 class AISettings {
   const AISettings({
-    required this.provider,
+    required this.engine,
     required this.model,
     required this.temperature,
     required this.topP,
@@ -11,7 +11,7 @@ class AISettings {
     required this.keepAliveMinutes,
   });
 
-  final AIProvider provider;
+  final AIEngine engine;
 
   final String model;
 
@@ -26,7 +26,7 @@ class AISettings {
   final int keepAliveMinutes;
 
   static const defaults = AISettings(
-    provider: AIProvider.ollama,
+    engine: AIEngine.ollama,
     model: '',
     temperature: 0.7,
     topP: 0.9,
@@ -36,7 +36,7 @@ class AISettings {
   );
 
   AISettings copyWith({
-    AIProvider? provider,
+    AIEngine? engine,
     String? model,
     double? temperature,
     double? topP,
@@ -45,7 +45,7 @@ class AISettings {
     int? keepAliveMinutes,
   }) {
     return AISettings(
-      provider: provider ?? this.provider,
+      engine: engine ?? this.engine,
       model: model ?? this.model,
       temperature: temperature ?? this.temperature,
       topP: topP ?? this.topP,
@@ -57,7 +57,7 @@ class AISettings {
 
   Map<String, dynamic> toJson() {
     return {
-      'provider': provider.id,
+      'provider': engine.id,
       'model': model,
       'temperature': temperature,
       'topP': topP,
@@ -69,9 +69,7 @@ class AISettings {
 
   factory AISettings.fromJson(Map<String, dynamic> json) {
     return AISettings(
-      provider: AIProviderExtension.fromId(
-        json['provider']?.toString() ?? 'ollama',
-      ),
+      engine: AIEngine.fromId(json['provider']?.toString()),
       model: json['model']?.toString() ?? '',
       temperature: (json['temperature'] as num?)?.toDouble() ?? 0.7,
       topP: (json['topP'] as num?)?.toDouble() ?? 0.9,

@@ -51,6 +51,7 @@ class CodeBlock extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                     letterSpacing: 1,
+                    color: Colors.white70,
                   ),
                 ),
 
@@ -59,7 +60,11 @@ class CodeBlock extends StatelessWidget {
                 IconButton(
                   tooltip: 'Copy',
                   splashRadius: 18,
-                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  icon: const Icon(
+                    Icons.copy_rounded,
+                    size: 18,
+                    color: Colors.white70,
+                  ),
                   onPressed: () => _copy(context),
                 ),
               ],
@@ -75,6 +80,7 @@ class CodeBlock extends StatelessWidget {
                 fontFamily: 'Consolas',
                 fontSize: 14,
                 height: 1.5,
+                color: Colors.white,
               ),
             ),
           ),

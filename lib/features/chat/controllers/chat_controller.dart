@@ -1,503 +1,390 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 
 import '../../../core/ai/providers/ai_provider.dart';
-
-import '../models/chat.dart';
-import '../models/message.dart';
-import '../services/chat_service.dart';
-
-import '../repository/chat_repository.dart';
-import '../repository/sqlite_chat_repository.dart';
-import '../models/generation_state.dart';
-import '../services/generation_controller.dart';
-
+import '../../ai/controllers/ai_settings_controller.dart';
+import '../../documents/models/document_attachment.dart';
+import '../../memory/models/memory.dart';
 import '../../memory/services/memory_extractor.dart';
 import '../../memory/services/memory_service.dart';
-import '../../memory/repository/local_repository.dart';
-
-import '../services/chat_pipeline.dart';
-import '../services/prompt_builder.dart';
+import '../models/chat.dart';
+import '../models/message.dart';
+import '../repository/chat_repository.dart';
+import '../repository/sqlite_chat_repository.dart';
 import '../services/chat_export_service.dart';
+import '../services/prompt_builder.dart';
 
 class ChatController extends ChangeNotifier {
-  ChatController({required AIProvider provider})
-    : _chatService = ChatService(provider: provider) {
-    _memoryService = MemoryService(repository: LocalMemoryRepository());
-
-    _chatPipeline = ChatPipeline(
-      chatService: _chatService,
-      memoryExtractor: const MemoryExtractor(),
-      memoryService: _memoryService,
-      promptBuilder: const PromptBuilder(),
-    );
-
-    initialize();
+  ChatController({required this._provider, required this._aiSettings}) {
+    _ready = _load();
   }
 
-  final ChatService _chatService;
-  late final MemoryService _memoryService;
-
-  late final ChatPipeline _chatPipeline;
-
-  final GenerationController _generationController = GenerationController();
+  final AIProvider _provider;
+  final AISettingsController _aiSettings;
 
   final ChatRepository _repository = SqliteChatRepository();
+  final MemoryService _memoryService = MemoryService();
 
-  final List<Chat> _chats = [
-    Chat(
-      id: '1',
-      title: 'New Chat',
-      createdAt: DateTime.now(),
-      messages: const [],
-    ),
-  ];
+  late final Future<void> _ready;
 
-  List<String> _availableModels = [];
+  List<Chat> _chats = [_emptyChat()];
 
-  String? _selectedModel;
+  // We remember the open chat by id, because its position in the list
+  // changes when chats are added, pinned or deleted.
+  late String _currentChatId = _chats.first.id;
 
-  List<String> get availableModels => List.unmodifiable(_availableModels);
+  String _searchQuery = '';
 
-  String? get selectedModel => _selectedModel;
+  // Set only while a reply is being generated.
+  StreamSubscription<String>? _reply;
+  Completer<void>? _replyDone;
+  String? _replyChatId;
 
-  bool get hasModels => _availableModels.isNotEmpty;
-
-  int _currentChatIndex = 0;
-
-  GenerationState _generationState = GenerationState.idle;
+  // ---------------------------------------------------------------- Getters
 
   List<Chat> get chats => List.unmodifiable(_chats);
 
-  GenerationController get generationController => _generationController;
-
-  List<Chat> get filteredChats {
-    if (_searchQuery.trim().isEmpty) {
-      return List.unmodifiable(_chats);
-    }
-
-    final query = _searchQuery.toLowerCase();
-
-    return _chats.where((chat) {
-      return chat.title.toLowerCase().contains(query);
-    }).toList();
-  }
-
-  int get currentChatIndex => _currentChatIndex;
-
-  Chat get currentChat => _chats[_currentChatIndex];
+  Chat get currentChat => _findChat(_currentChatId)!;
 
   List<Message> get messages => currentChat.messages;
 
   bool get hasMessages => messages.isNotEmpty;
 
-  GenerationState get generationState => _generationState;
+  bool get isGenerating => _replyDone != null;
 
-  bool get isGenerating => _generationState.isGenerating;
+  List<Memory> get memories => _memoryService.memories;
 
-  String _searchQuery = '';
+  List<Chat> get filteredChats {
+    final query = _searchQuery.trim().toLowerCase();
 
-  String get searchQuery => _searchQuery;
-
-  Future<bool> isAiAvailable() {
-    return _chatService.isReady();
+    return _chats
+        .where((chat) => chat.title.toLowerCase().contains(query))
+        .toList();
   }
 
-  Future<void> _saveChats() async {
-    try {
-      await _repository.saveChats(_chats);
-    } catch (_) {
-      // Ignore persistence errors for now.
-    }
+  int get totalChats => _chats.length;
+
+  int get totalMessages =>
+      _chats.fold(0, (total, chat) => total + chat.messages.length);
+
+  /// Size of the saved chats, for example "12.5 KB".
+  String get estimatedStorage {
+    final json = jsonEncode(_chats.map((chat) => chat.toMap()).toList());
+    final kilobytes = utf8.encode(json).length / 1024;
+
+    return kilobytes < 1024
+        ? '${kilobytes.toStringAsFixed(1)} KB'
+        : '${(kilobytes / 1024).toStringAsFixed(1)} MB';
   }
 
-  Future<void> initialize() async {
-    _availableModels = [];
-    _selectedModel = null;
+  // --------------------------------------------------------- Managing chats
 
-    try {
-      final savedChats = await _repository.loadChats();
-
-      if (savedChats.isNotEmpty) {
-        _chats
-          ..clear()
-          ..addAll(savedChats);
-        _sortChats();
-
-        if (_currentChatIndex >= _chats.length) {
-          _currentChatIndex = 0;
-        }
-      }
-    } catch (_) {
-      // Ignore persistence errors for now.
-    }
-
-    await _memoryService.initialize();
-
-    final connected = await _chatService.isReady();
-
-    if (!connected) {
-      notifyListeners();
-      return;
-    }
-
-    await refreshModels();
-
-    notifyListeners();
-  }
-
-  void switchChat(int index) {
-    if (index == _currentChatIndex) return;
-    if (index < 0 || index >= _chats.length) return;
-
-    _currentChatIndex = index;
+  void switchChat(String chatId) {
+    _currentChatId = chatId;
     notifyListeners();
   }
 
   Future<void> createNewChat() async {
-    if (currentChat.messages.isEmpty && currentChat.title == 'New Chat') {
-      return;
-    }
-    _chats.add(
-      Chat(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: 'New Chat',
-        createdAt: DateTime.now(),
-        messages: const [],
-      ),
-    );
+    await _ready;
 
-    _currentChatIndex = _chats.length - 1;
+    // Don't pile up empty chats.
+    if (!hasMessages && currentChat.title == 'New Chat') return;
 
-    await _saveChats();
+    final chat = _emptyChat();
+    _chats.add(chat);
+    _currentChatId = chat.id;
 
-    _sortChats();
-    notifyListeners();
+    await _saveAndNotify();
   }
 
-  Future<void> refreshModels() async {
-    try {
-      final models = await _chatService.getInstalledModels();
+  Future<void> renameChat(String chatId, String title) async {
+    if (title.trim().isEmpty) return;
 
-      _availableModels = models;
-
-      if (_availableModels.isNotEmpty) {
-        _selectedModel ??= _availableModels.first;
-      }
-    } catch (_) {
-      _availableModels = [];
-      _selectedModel = null;
-    }
-
-    notifyListeners();
+    _changeChat(chatId, (chat) => chat.copyWith(title: title.trim()));
+    await _saveAndNotify();
   }
 
-  void selectModel(String model) {
-    if (_selectedModel == model) return;
-
-    _selectedModel = model;
-
-    notifyListeners();
+  Future<void> togglePin(String chatId) async {
+    _changeChat(chatId, (chat) => chat.copyWith(isPinned: !chat.isPinned));
+    await _saveAndNotify();
   }
 
-  Future<void> sendMessage(String text) async {
-    if (_generationState.isGenerating) return;
-
-    final prompt = text.trim();
-
-    final finalPrompt = _chatPipeline.buildPrompt(
-      userPrompt: prompt,
-      history: currentChat.messages,
-    );
-
-    if (prompt.isEmpty) return;
-
-    _generateChatTitle(prompt);
-
-    _appendMessage(
-      Message(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        text: prompt,
-        isUser: true,
-        createdAt: DateTime.now(),
-      ),
-    );
-
-    _generationController.reset();
-
-    _generationState = GenerationState.generating;
-    notifyListeners();
-
-    try {
-      if (_selectedModel == null) {
-        throw Exception('No Ollama model selected.');
-      }
-
-      final assistantMessage = Message(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        text: '',
-        isUser: false,
-        createdAt: DateTime.now(),
-      );
-
-      _appendMessage(assistantMessage);
-
-      var buffer = '';
-
-      await for (final chunk in _chatService.streamPrompt(
-        prompt: finalPrompt,
-        model: _selectedModel!,
-      )) {
-        if (_generationController.isCancelled) {
-          _generationState = GenerationState.cancelled;
-          break;
-        }
-
-        if (chunk.isDone) {
-          break;
-        }
-
-        buffer += chunk.text;
-
-        _updateLastMessage(buffer);
-      }
-    } catch (e) {
-      _generationState = GenerationState.error;
-      _appendMessage(
-        Message(
-          id: DateTime.now().microsecondsSinceEpoch.toString(),
-          text: 'Error: $e',
-          isUser: false,
-          createdAt: DateTime.now(),
-        ),
-      );
-    } finally {
-      if (_generationState != GenerationState.error) {
-        _generationState = GenerationState.completed;
-      }
-
-      await _saveChats();
-
-      notifyListeners();
-
-      _generationState = GenerationState.idle;
-    }
-  }
-
-  // duplicate chat
   Future<void> duplicateChat(String chatId) async {
-    final index = _chats.indexWhere((chat) => chat.id == chatId);
+    final original = _findChat(chatId);
+    if (original == null) return;
 
-    if (index == -1) return;
-
-    final original = _chats[index];
-
-    final duplicate = original.copyWith(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+    final copy = original.copyWith(
+      id: _newId(),
       title: '${original.title} (Copy)',
       createdAt: DateTime.now(),
-      messages: List<Message>.from(
-        original.messages.map((message) => message.copyWith()),
-      ),
     );
 
-    _chats.insert(index + 1, duplicate);
+    _chats.add(copy);
+    _currentChatId = copy.id;
 
-    _currentChatIndex = index + 1;
-
-    _sortChats();
-
-    await _saveChats();
-
-    notifyListeners();
+    await _saveAndNotify();
   }
 
-  //togglepin chat
-  Future<void> togglePin(String chatId) async {
-    final index = _chats.indexWhere((chat) => chat.id == chatId);
+  Future<void> deleteChat(String chatId) async {
+    if (_replyChatId == chatId) stopGeneration();
 
-    if (index == -1) return;
+    _chats.removeWhere((chat) => chat.id == chatId);
+    if (_chats.isEmpty) _chats.add(_emptyChat());
+    if (_currentChatId == chatId) _currentChatId = _chats.first.id;
 
-    final chat = _chats[index];
-
-    _chats[index] = chat.copyWith(isPinned: !chat.isPinned);
-
-    _sortChats();
-
-    await _saveChats();
-
-    notifyListeners();
+    await _saveAndNotify();
   }
 
-  void _sortChats() {
-    _chats.sort((a, b) {
-      if (a.isPinned != b.isPinned) {
-        return a.isPinned ? -1 : 1;
-      }
+  Future<void> clearAllChats() async {
+    stopGeneration();
 
-      return b.createdAt.compareTo(a.createdAt);
-    });
+    _chats = [_emptyChat()];
+    _currentChatId = _chats.first.id;
+
+    await _saveAndNotify();
   }
 
-  Future<void> clearCurrentChat() async {
-    _generationController.reset();
-
-    _replaceCurrentChat(currentChat.copyWith(messages: const []));
-
-    await _saveChats();
-
-    notifyListeners();
-  }
-
-  //stop generation if it's in progress
-  void stopGeneration() {
-    if (!_generationState.isGenerating) {
-      return;
+  Future<void> exportAllChats() async {
+    for (final chat in _chats) {
+      await const ChatExportService().exportMarkdown(chat);
     }
-
-    _generationController.cancel();
-
-    notifyListeners();
   }
 
-  //search chats by title
   void searchChats(String query) {
     _searchQuery = query;
     notifyListeners();
   }
 
-  Future<void> renameCurrentChat(String title) async {
-    final newTitle = title.trim();
-
-    if (newTitle.isEmpty) {
-      return;
-    }
-
-    _replaceCurrentChat(currentChat.copyWith(title: newTitle));
-
-    await _saveChats();
-
+  Future<void> clearMemories() async {
+    await _memoryService.clear();
     notifyListeners();
   }
 
-  void _generateChatTitle(String firstPrompt) {
-    if (currentChat.title != 'New Chat') {
-      return;
-    }
+  // --------------------------------------------------------------- Messages
 
-    final cleaned = firstPrompt.trim();
+  Future<void> sendMessage(String text, {DocumentAttachment? document}) async {
+    await _ready;
 
-    if (cleaned.isEmpty) {
-      return;
-    }
+    final prompt = text.trim();
+    if (prompt.isEmpty || isGenerating) return;
 
-    String title = cleaned;
-
-    // Remove line breaks.
-    title = title.replaceAll('\n', ' ');
-
-    // Collapse multiple spaces.
-    title = title.replaceAll(RegExp(r'\s+'), ' ');
-
-    // Limit title length.
-    if (title.length > 40) {
-      title = '${title.substring(0, 40).trim()}...';
-    }
-
-    _replaceCurrentChat(currentChat.copyWith(title: title));
-  }
-
-  int get totalMessages {
-    return _chats.fold(0, (total, chat) => total + chat.messages.length);
-  }
-
-  Future<void> clearAllChats() async {
-    _chats
-      ..clear()
-      ..add(
-        Chat(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          title: 'New Chat',
-          createdAt: DateTime.now(),
-          messages: const [],
-        ),
+    if (currentChat.title == 'New Chat') {
+      _changeChat(
+        _currentChatId,
+        (chat) => chat.copyWith(title: _titleFrom(prompt)),
       );
+    }
 
-    _currentChatIndex = 0;
+    _addMessage(_currentChatId, prompt, isUser: true);
 
-    await _saveChats();
+    await _generateReply(
+      _currentChatId,
+      document,
+      newMemories: const MemoryExtractor().extract(prompt),
+    );
+  }
 
+  /// Throws away the last reply and asks the model again.
+  Future<void> regenerateReply({DocumentAttachment? document}) async {
+    if (isGenerating || !messages.any((message) => message.isUser)) return;
+
+    final lastQuestion = messages.lastIndexWhere((message) => message.isUser);
+
+    _changeChat(
+      _currentChatId,
+      (chat) =>
+          chat.copyWith(messages: chat.messages.sublist(0, lastQuestion + 1)),
+    );
+
+    await _generateReply(_currentChatId, document);
+  }
+
+  void stopGeneration() {
+    _reply?.cancel();
+    _finishReply();
+  }
+
+  /// Asks the model for a reply and writes it into the given chat,
+  /// even if the user opens another chat in the meantime.
+  Future<void> _generateReply(
+    String chatId,
+    DocumentAttachment? document, {
+    List<Memory> newMemories = const [],
+  }) async {
+    final done = Completer<void>();
+    _replyDone = done;
+    _replyChatId = chatId;
+    notifyListeners();
+
+    var reply = '';
+
+    try {
+      await _memoryService.addMemories(newMemories);
+
+      // Ollama may have been started after Era, so look for models again.
+      if (_aiSettings.settings.model.isEmpty) await _aiSettings.refreshModels();
+      if (_aiSettings.settings.model.isEmpty) {
+        throw Exception(
+          'No model found. Start Ollama and install a chat model first.',
+        );
+      }
+
+      // The user may have pressed stop or deleted the chat by now.
+      if (!done.isCompleted) {
+        final prompt = const PromptBuilder().build(
+          history: _findChat(chatId)!.messages,
+          memories: memories,
+          document: document,
+          contextLength: _aiSettings.settings.contextLength,
+        );
+
+        _reply = _provider
+            .chat(messages: prompt, settings: _aiSettings.settings)
+            .listen(
+              (text) {
+                if (reply.isEmpty) _addMessage(chatId, '');
+                reply += text;
+                _updateLastMessage(chatId, reply);
+              },
+              onError: (Object error) {
+                _addMessage(chatId, _errorText(error), isError: true);
+                _finishReply();
+              },
+              onDone: _finishReply,
+              cancelOnError: true,
+            );
+      }
+
+      await done.future;
+    } catch (error) {
+      if (!done.isCompleted) {
+        _addMessage(chatId, _errorText(error), isError: true);
+        _finishReply();
+      }
+    }
+
+    await _saveAndNotify();
+  }
+
+  void _finishReply() {
+    final done = _replyDone;
+
+    _reply = null;
+    _replyDone = null;
+    _replyChatId = null;
+
+    if (done != null && !done.isCompleted) done.complete();
     notifyListeners();
   }
 
-  Future<void> exportAllChats() async {
-    const exporter = ChatExportService();
+  // ---------------------------------------------------------------- Helpers
 
+  static String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  static Chat _emptyChat() {
+    return Chat(
+      id: _newId(),
+      title: 'New Chat',
+      createdAt: DateTime.now(),
+      messages: const [],
+    );
+  }
+
+  /// Uses the first 40 characters of the first message as the chat title.
+  static String _titleFrom(String prompt) {
+    final title = prompt.replaceAll(RegExp(r'\s+'), ' ');
+
+    return title.length > 40 ? '${title.substring(0, 40).trim()}...' : title;
+  }
+
+  static String _errorText(Object error) {
+    return 'Error: ${error.toString().replaceFirst('Exception: ', '')}';
+  }
+
+  Chat? _findChat(String chatId) {
     for (final chat in _chats) {
-      await exporter.exportMarkdown(chat);
+      if (chat.id == chatId) return chat;
     }
+    return null;
   }
 
-  int get totalChats => _chats.length;
-
-  String get estimatedStorage {
-    return 'Calculating...';
+  void _changeChat(String chatId, Chat Function(Chat chat) change) {
+    final index = _chats.indexWhere((chat) => chat.id == chatId);
+    if (index != -1) _chats[index] = change(_chats[index]);
   }
 
-  Future<void> deleteCurrentChat() async {
-    // Last remaining chat -> reset instead of deleting
-    if (_chats.length == 1) {
-      _chats[0] = Chat(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: 'New Chat',
-        createdAt: DateTime.now(),
-        messages: const [],
-      );
+  void _addMessage(
+    String chatId,
+    String text, {
+    bool isUser = false,
+    bool isError = false,
+  }) {
+    final message = Message(
+      id: _newId(),
+      text: text,
+      isUser: isUser,
+      isError: isError,
+      createdAt: DateTime.now(),
+    );
 
-      _currentChatIndex = 0;
+    _changeChat(
+      chatId,
+      (chat) => chat.copyWith(messages: [...chat.messages, message]),
+    );
+  }
 
-      await _saveChats();
+  void _updateLastMessage(String chatId, String text) {
+    _changeChat(chatId, (chat) {
+      final messages = [...chat.messages];
+      messages.last = messages.last.copyWith(text: text);
+      return chat.copyWith(messages: messages);
+    });
 
-      notifyListeners();
-      return;
+    notifyListeners();
+  }
+
+  Future<void> _load() async {
+    try {
+      final savedChats = await _repository.loadChats();
+
+      if (savedChats.isNotEmpty) {
+        _chats = savedChats;
+        _sortChats();
+        _currentChatId = _chats.first.id;
+      }
+
+      await _memoryService.initialize();
+    } catch (error) {
+      debugPrint('Could not load saved data: $error');
     }
 
-    _chats.removeAt(_currentChatIndex);
+    notifyListeners();
+  }
 
-    if (_currentChatIndex >= _chats.length) {
-      _currentChatIndex = _chats.length - 1;
-    }
-
+  Future<void> _saveAndNotify() async {
     _sortChats();
-
-    await _saveChats();
-
     notifyListeners();
-  }
 
-  void _appendMessage(Message message) {
-    final updatedMessages = List<Message>.from(currentChat.messages)
-      ..add(message);
-
-    _replaceCurrentChat(currentChat.copyWith(messages: updatedMessages));
-  }
-
-  void _updateLastMessage(String text) {
-    if (currentChat.messages.isEmpty) {
-      return;
+    try {
+      await _repository.saveChats(_chats);
+    } catch (error) {
+      debugPrint('Could not save chats: $error');
     }
-
-    final updatedMessages = List<Message>.from(currentChat.messages);
-
-    final last = updatedMessages.last;
-
-    updatedMessages[updatedMessages.length - 1] = last.copyWith(text: text);
-
-    _replaceCurrentChat(currentChat.copyWith(messages: updatedMessages));
-
-    notifyListeners();
   }
 
-  void _replaceCurrentChat(Chat chat) {
-    _chats[_currentChatIndex] = chat;
+  /// Pinned chats first, then the newest.
+  void _sortChats() {
+    _chats.sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return b.createdAt.compareTo(a.createdAt);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reply?.cancel();
+    super.dispose();
   }
 }

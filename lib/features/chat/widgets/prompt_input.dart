@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/chat_controller.dart';
 
-import '../../documents/controllers/document_controller.dart';
+import '../../documents/controllers/attachment_controller.dart';
 import '../../documents/models/document_attachment.dart';
 import '../../documents/services/document_picker_service.dart';
 import '../../documents/services/document_text_extractor.dart';
@@ -30,11 +31,14 @@ class _PromptInputState extends State<PromptInput> {
 
   void _sendMessage() {
     final text = _controller.text.trim();
-    if (text.isEmpty) {
-      return;
-    }
+    final chat = context.read<ChatController>();
 
-    context.read<ChatController>().sendMessage(text);
+    if (text.isEmpty || chat.isGenerating) return;
+
+    chat.sendMessage(
+      text,
+      document: context.read<AttachmentController>().attachment,
+    );
 
     _controller.clear();
 
@@ -62,7 +66,7 @@ class _PromptInputState extends State<PromptInput> {
 
       if (!mounted) return;
 
-      await context.read<DocumentController>().attach(document);
+      context.read<AttachmentController>().attach(document);
     } catch (e) {
       if (!mounted) return;
 
@@ -90,15 +94,15 @@ class _PromptInputState extends State<PromptInput> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Consumer<DocumentController>(
-                builder: (context, documentController, _) {
-                  if (!documentController.hasAttachment) {
+              Consumer<AttachmentController>(
+                builder: (context, attachments, _) {
+                  if (!attachments.hasAttachment) {
                     return const SizedBox.shrink();
                   }
 
                   return AttachedDocumentCard(
-                    document: documentController.attachment!,
-                    onRemove: documentController.remove,
+                    document: attachments.attachment!,
+                    onRemove: attachments.remove,
                   );
                 },
               ),
@@ -111,43 +115,45 @@ class _PromptInputState extends State<PromptInput> {
                     onPressed: isGenerating ? null : _pickDocument,
                   ),
                   Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      enabled: !isGenerating,
-                      minLines: 1,
-                      maxLines: 8,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: isGenerating
-                            ? 'Era is generating...'
-                            : 'Ask Era anything...',
-                        filled: true,
-                        fillColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(
-                            color: Theme.of(context).dividerColor,
+                    // Enter sends the message, Shift+Enter starts a new line.
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.enter):
+                            _sendMessage,
+                      },
+                      child: TextField(
+                        controller: _controller,
+                        enabled: !isGenerating,
+                        minLines: 1,
+                        maxLines: 8,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: isGenerating
+                              ? 'Era is generating...'
+                              : 'Ask Era anything...',
+                          filled: true,
+                          fillColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: Theme.of(context).dividerColor,
+                            ),
                           ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide(
-                            color: Theme.of(context).colorScheme.primary,
-                            width: 2,
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: Theme.of(context).colorScheme.primary,
+                              width: 2,
+                            ),
                           ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
                         ),
                       ),
-                      onSubmitted: (_) {
-                        if (!isGenerating) {
-                          _sendMessage();
-                        }
-                      },
                     ),
                   ),
 

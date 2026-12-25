@@ -3,7 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/chat_menu_action.dart';
 
 class ChatTileMenu extends StatelessWidget {
-  const ChatTileMenu({super.key, required this.onSelected});
+  const ChatTileMenu({
+    super.key,
+    required this.isPinned,
+    required this.onSelected,
+  });
+
+  final bool isPinned;
 
   final ValueChanged<ChatMenuAction> onSelected;
 
@@ -12,7 +18,7 @@ class ChatTileMenu extends StatelessWidget {
     return PopupMenuButton<ChatMenuAction>(
       tooltip: 'Conversation actions',
       onSelected: onSelected,
-      itemBuilder: (_) => const [
+      itemBuilder: (_) => [
         PopupMenuItem(
           value: ChatMenuAction.rename,
           child: ListTile(
@@ -24,7 +30,7 @@ class ChatTileMenu extends StatelessWidget {
           value: ChatMenuAction.pin,
           child: ListTile(
             leading: Icon(Icons.push_pin_outlined),
-            title: Text('Pin'),
+            title: Text(isPinned ? 'Unpin' : 'Pin'),
           ),
         ),
         PopupMenuItem(

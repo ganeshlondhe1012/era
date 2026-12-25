@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../settings/screens/settings_screen.dart';
+import '../../rag/controllers/document_controller.dart';
 import '../../rag/screens/document_library_screen.dart';
 import '../../rag/screens/ask_document_screen.dart';
 import '../controllers/chat_controller.dart';
@@ -14,8 +15,6 @@ import '../services/chat_export_service.dart';
 
 class Sidebar extends StatelessWidget {
   const Sidebar({super.key});
-
-  static const double _width = 280;
 
   Widget _buildHeader(BuildContext context) {
     return Padding(
@@ -106,14 +105,8 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: _width,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          right: BorderSide(color: Theme.of(context).dividerColor),
-        ),
-      ),
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
       child: SafeArea(
         child: Consumer<ChatController>(
           builder: (context, controller, _) {
@@ -135,6 +128,9 @@ class Sidebar extends StatelessWidget {
                         title: const Text('Documents'),
                         subtitle: const Text('Local RAG library'),
                         onTap: () {
+                          // The Python service may have started after Era.
+                          context.read<DocumentController>().refresh();
+
                           Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -169,13 +165,11 @@ class Sidebar extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final chat = controller.filteredChats[index];
 
-                      final actualIndex = controller.chats.indexOf(chat);
-
                       return ChatTile(
                         chat: chat,
-                        selected: controller.currentChatIndex == actualIndex,
+                        selected: chat.id == controller.currentChat.id,
                         onTap: () {
-                          controller.switchChat(actualIndex);
+                          controller.switchChat(chat.id);
                         },
                         onMenuSelected: (action) async {
                           switch (action) {
@@ -186,10 +180,8 @@ class Sidebar extends StatelessWidget {
                                     RenameChatDialog(initialTitle: chat.title),
                               );
 
-                              if (title != null && title.trim().isNotEmpty) {
-                                controller.switchChat(actualIndex);
-
-                                await controller.renameCurrentChat(title);
+                              if (title != null) {
+                                await controller.renameChat(chat.id, title);
                               }
                               break;
 
@@ -203,13 +195,8 @@ class Sidebar extends StatelessWidget {
 
                             case ChatMenuAction.export:
                               try {
-                                controller.switchChat(actualIndex);
-
-                                final exporter = const ChatExportService();
-
-                                final file = await exporter.exportMarkdown(
-                                  controller.currentChat,
-                                );
+                                final file = await const ChatExportService()
+                                    .exportMarkdown(chat);
 
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -238,9 +225,7 @@ class Sidebar extends StatelessWidget {
                               );
 
                               if (confirmed == true) {
-                                controller.switchChat(actualIndex);
-
-                                await controller.deleteCurrentChat();
+                                await controller.deleteChat(chat.id);
 
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -266,7 +251,7 @@ class Sidebar extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Settings'),
-                  subtitle: const Text('Era v1.2.0'),
+                  subtitle: const Text('Era v1.2.1'),
                   onTap: () {
                     Navigator.push(
                       context,

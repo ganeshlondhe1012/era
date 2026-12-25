@@ -1,125 +1,80 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/ai/providers/ollam_provider.dart';
 import '../core/theme/app_theme.dart';
-
+import '../features/ai/controllers/ai_settings_controller.dart';
 import '../features/chat/controllers/chat_controller.dart';
 import '../features/chat/screens/home_screen.dart';
 import '../features/chat/services/ollama_service.dart';
-
+import '../features/documents/controllers/attachment_controller.dart';
+import '../features/rag/controllers/ask_documents_controller.dart';
+import '../features/rag/controllers/document_controller.dart';
+import '../features/rag/services/python_rag_client.dart';
 import '../features/settings/controllers/settings_controller.dart';
 import '../features/settings/models/app_settings.dart';
 
-import '../features/ai/controllers/ai_settings_controller.dart';
-
-import '../features/rag/controllers/ask_documents_controller.dart';
-import '../features/rag/controllers/document_controller.dart';
-import '../features/rag/repository/local_document_repository.dart';
-import '../features/rag/services/document_service.dart';
-import '../features/rag/services/document_import_workflow.dart';
-import '../features/rag/services/file_picker_service.dart';
-import '../features/rag/services/import_document_service.dart';
-import '../features/rag/services/python_rag_client.dart';
-import '../features/rag/services/rag_pipeline.dart';
-
 class EraApp extends StatelessWidget {
   const EraApp({super.key});
-
-  static const String embeddingModel = 'nomic-embed-text';
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider<SettingsController>(
-          create: (_) {
-            final controller = SettingsController();
-            controller.initialize();
-            return controller;
-          },
+        // Services
+        Provider(
+          create: (_) => OllamaService(),
+          dispose: (_, service) => service.dispose(),
         ),
-        ChangeNotifierProvider<AISettingsController>(
-          create: (_) {
-            final controller = AISettingsController();
-            controller.initialize();
-            return controller;
-          },
-        ),
-        Provider<OllamaService>(create: (_) => OllamaService()),
-        Provider<PythonRagClient>(
+        Provider(
           create: (_) => PythonRagClient(),
           dispose: (_, client) => client.dispose(),
         ),
-        Provider<DocumentService>(
-          create: (_) => DocumentService(repository: LocalDocumentRepository()),
+
+        // Settings
+        ChangeNotifierProvider(
+          create: (_) => SettingsController()..initialize(),
         ),
-        Provider<RagPipeline>(
-          create: (context) {
-            final pipeline = RagPipeline(
-              documentService: context.read<DocumentService>(),
-              client: context.read<PythonRagClient>(),
-            );
-            pipeline.initialize(embeddingModel: embeddingModel);
-            return pipeline;
-          },
+        ChangeNotifierProvider(
+          create: (context) =>
+              AISettingsController(provider: context.read<OllamaService>())
+                ..initialize(),
         ),
-        Provider<ImportDocumentService>(
-          create: (context) => ImportDocumentService(
-            pipeline: context.read<RagPipeline>(),
-          ),
-        ),
-        Provider<DocumentImportWorkflow>(
-          create: (context) => DocumentImportWorkflow(
-            filePickerService: const FilePickerService(),
-            importService: context.read<ImportDocumentService>(),
-          ),
-        ),
-        ChangeNotifierProvider<DocumentController>(
-          create: (context) {
-            final controller = DocumentController(
-              documentService: context.read<DocumentService>(),
-              workflow: context.read<DocumentImportWorkflow>(),
-              ragPipeline: context.read<RagPipeline>(),
-            );
-            controller.initialize();
-            return controller;
-          },
-        ),
-        ChangeNotifierProvider<AskDocumentsController>(
-          create: (context) => AskDocumentsController(
-            ragPipeline: context.read<RagPipeline>(),
-          ),
-        ),
-        ChangeNotifierProvider<ChatController>(
+
+        // Chat
+        ChangeNotifierProvider(create: (_) => AttachmentController()),
+        ChangeNotifierProvider(
           create: (context) => ChatController(
-            provider: OllamaProvider(service: context.read<OllamaService>()),
+            provider: context.read<OllamaService>(),
+            aiSettings: context.read<AISettingsController>(),
           ),
+        ),
+
+        // Document library
+        ChangeNotifierProvider(
+          create: (context) =>
+              DocumentController(client: context.read<PythonRagClient>())
+                ..initialize(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) =>
+              AskDocumentsController(client: context.read<PythonRagClient>()),
         ),
       ],
       child: Consumer<SettingsController>(
-        builder: (context, settings, _) {
+        builder: (context, controller, _) {
+          final useSystemTheme = controller.themeMode == AppThemeMode.system;
+
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'Era',
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: _toFlutterThemeMode(settings.themeMode),
+            theme: useSystemTheme
+                ? AppTheme.light()
+                : AppTheme.fromSettings(controller.settings),
+            darkTheme: useSystemTheme ? AppTheme.dark() : null,
             home: const HomeScreen(),
           );
         },
       ),
     );
-  }
-
-  ThemeMode _toFlutterThemeMode(AppThemeMode mode) {
-    switch (mode) {
-      case AppThemeMode.system:
-        return ThemeMode.system;
-      case AppThemeMode.light:
-        return ThemeMode.light;
-      default:
-        return ThemeMode.dark;
-    }
   }
 }

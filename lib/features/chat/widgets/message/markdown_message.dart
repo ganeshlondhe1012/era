@@ -5,9 +5,12 @@ import 'package:markdown/markdown.dart' as md;
 import 'code_block.dart';
 
 class MarkdownMessage extends StatelessWidget {
-  const MarkdownMessage({super.key, required this.text});
+  const MarkdownMessage({super.key, required this.text, this.color});
 
   final String text;
+
+  /// Text color. Uses the theme color when not given.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +20,7 @@ class MarkdownMessage extends StatelessWidget {
       softLineBreak: true,
 
       styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-        p: const TextStyle(fontSize: 15, height: 1.6),
+        p: TextStyle(fontSize: 15, height: 1.6, color: color),
 
         code: const TextStyle(fontFamily: 'Consolas', fontSize: 14),
 
@@ -28,18 +31,21 @@ class MarkdownMessage extends StatelessWidget {
         h3: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
       ),
 
-      builders: {'code': _CodeBuilder()},
+      builders: {'pre': _CodeBlockBuilder()},
     );
   }
 }
 
-class _CodeBuilder extends MarkdownElementBuilder {
+/// Draws ``` code blocks. Inline `code` keeps the normal text style.
+class _CodeBlockBuilder extends MarkdownElementBuilder {
   @override
   Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
-    final language = element.attributes['class']?.replaceFirst('language-', '');
+    final code = element.children?.first;
 
-    final code = element.textContent;
+    final language = code is md.Element
+        ? code.attributes['class']?.replaceFirst('language-', '')
+        : null;
 
-    return CodeBlock(code: code, language: language);
+    return CodeBlock(code: element.textContent.trimRight(), language: language);
   }
 }

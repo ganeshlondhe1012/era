@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.2.1
+
+### Fixed
+
+- The chat box was missing because a provider was not registered.
+- The model now gets the chat history, memory, attached document and system prompt.
+- Model, temperature, context length and streaming settings are now used.
+- New Chat opens the new chat, and pinning no longer switches chats.
+- A reply always stays in the chat it belongs to.
+- Stop works immediately and Regenerate works.
+- DOCX files can be attached.
+- Every theme has its own colors. The Custom theme uses the new accent color setting.
+- Importing an edited document replaces its old version.
+- Inline code is shown inline, and Storage Used shows the real size.
+- Clear messages when Ollama or the Python service is not running.
+
+### Changed
+
+- Removed unused classes and extra layers to make the code easier to follow.
+- Added Flutter tests and more Python tests.
+
+
 ## v1.1.0
 
 ### Added

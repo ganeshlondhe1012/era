@@ -16,11 +16,15 @@ class Message {
   /// Time when the message was created.
   final DateTime createdAt;
 
+  /// True if this is an error shown to the user instead of a real reply.
+  final bool isError;
+
   const Message({
     required this.id,
     required this.text,
     required this.isUser,
     required this.createdAt,
+    this.isError = false,
   });
 
   Message copyWith({
@@ -28,12 +32,14 @@ class Message {
     String? text,
     bool? isUser,
     DateTime? createdAt,
+    bool? isError,
   }) {
     return Message(
       id: id ?? this.id,
       text: text ?? this.text,
       isUser: isUser ?? this.isUser,
       createdAt: createdAt ?? this.createdAt,
+      isError: isError ?? this.isError,
     );
   }
 
@@ -43,6 +49,7 @@ class Message {
       'text': text,
       'isUser': isUser,
       'createdAt': createdAt.toIso8601String(),
+      'isError': isError,
     };
   }
 
@@ -52,6 +59,7 @@ class Message {
       text: map['text'] as String,
       isUser: map['isUser'] as bool,
       createdAt: DateTime.parse(map['createdAt'] as String),
+      isError: map['isError'] as bool? ?? false,
     );
   }
 
@@ -68,11 +76,12 @@ class Message {
         other.id == id &&
         other.text == text &&
         other.isUser == isUser &&
-        other.createdAt == createdAt;
+        other.createdAt == createdAt &&
+        other.isError == isError;
   }
 
   @override
   int get hashCode {
-    return Object.hash(id, text, isUser, createdAt);
+    return Object.hash(id, text, isUser, createdAt, isError);
   }
 }

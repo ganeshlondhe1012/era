@@ -1,140 +1,69 @@
 import 'package:flutter/foundation.dart';
 
-import '../../chat/services/ollama_service.dart';
-
-import '../models/ai_provider.dart';
+import '../../../core/ai/providers/ai_provider.dart';
+import '../models/ai_engine.dart';
 import '../models/ai_settings.dart';
 import '../services/ai_settings_service.dart';
 
+/// Holds the AI settings. Chat and Ask Documents both read them from here.
 class AISettingsController extends ChangeNotifier {
-  AISettingsController({
-    AISettingsService? settingsService,
-    OllamaService? ollamaService,
-  }) : _settingsService = settingsService ?? AISettingsService.instance,
-       _ollamaService = ollamaService ?? OllamaService();
+  AISettingsController({required this._provider});
 
-  final AISettingsService _settingsService;
-  final OllamaService _ollamaService;
+  final AIProvider _provider;
+  final AISettingsService _settingsService = AISettingsService.instance;
 
   AISettings _settings = AISettings.defaults;
-
-  bool _loading = false;
-
-  bool _initialized = false;
-
   bool _providerAvailable = false;
-
   List<String> _availableModels = [];
 
   AISettings get settings => _settings;
 
-  bool get isLoading => _loading;
-
-  bool get initialized => _initialized;
-
   bool get providerAvailable => _providerAvailable;
 
-  List<String> get availableModels => List.unmodifiable(_availableModels);
+  List<String> get availableModels => _availableModels;
 
   Future<void> initialize() async {
-    if (_initialized) return;
-
-    _loading = true;
-    notifyListeners();
-
     _settings = await _settingsService.loadSettings();
-
     await refreshModels();
-
-    _loading = false;
-    _initialized = true;
-
-    notifyListeners();
   }
 
   Future<void> refreshModels() async {
     try {
-      switch (_settings.provider) {
-        case AIProvider.ollama:
-          _providerAvailable = await _ollamaService.isAvailable();
-
-          if (_providerAvailable) {
-            _availableModels = await _ollamaService.getInstalledModels();
-
-            if (_settings.model.isEmpty && _availableModels.isNotEmpty) {
-              _settings = _settings.copyWith(model: _availableModels.first);
-            }
-          } else {
-            _availableModels = [];
-          }
-
-          break;
-
-        default:
-          _providerAvailable = false;
-          _availableModels = [];
-      }
+      _availableModels = await _provider.getInstalledModels();
+      _providerAvailable = true;
     } catch (_) {
-      _providerAvailable = false;
       _availableModels = [];
+      _providerAvailable = false;
+    }
+
+    // Pick a model if none is chosen yet or the chosen one was uninstalled.
+    if (_availableModels.isNotEmpty &&
+        !_availableModels.contains(_settings.model)) {
+      _settings = _settings.copyWith(model: _availableModels.first);
     }
 
     notifyListeners();
   }
 
-  Future<void> setProvider(AIProvider provider) async {
-    if (_settings.provider == provider) return;
+  Future<void> setEngine(AIEngine engine) =>
+      _update(_settings.copyWith(engine: engine));
 
-    _settings = _settings.copyWith(provider: provider, model: '');
+  Future<void> setModel(String model) =>
+      _update(_settings.copyWith(model: model));
 
-    await _settingsService.saveSettings(_settings);
+  Future<void> setTemperature(double value) =>
+      _update(_settings.copyWith(temperature: value));
 
-    await refreshModels();
+  Future<void> setStreaming(bool enabled) =>
+      _update(_settings.copyWith(streaming: enabled));
 
+  Future<void> setContextLength(int length) =>
+      _update(_settings.copyWith(contextLength: length));
+
+  Future<void> _update(AISettings settings) async {
+    _settings = settings;
     notifyListeners();
-  }
 
-  Future<void> setModel(String model) async {
-    if (_settings.model == model) return;
-
-    _settings = _settings.copyWith(model: model);
-
-    await _settingsService.saveSettings(_settings);
-
-    notifyListeners();
-  }
-
-  Future<void> setTemperature(double value) async {
-    _settings = _settings.copyWith(temperature: value);
-
-    await _settingsService.saveSettings(_settings);
-
-    notifyListeners();
-  }
-
-  Future<void> setStreaming(bool enabled) async {
-    _settings = _settings.copyWith(streaming: enabled);
-
-    await _settingsService.saveSettings(_settings);
-
-    notifyListeners();
-  }
-
-  Future<void> setContextLength(int length) async {
-    _settings = _settings.copyWith(contextLength: length);
-
-    await _settingsService.saveSettings(_settings);
-
-    notifyListeners();
-  }
-
-  Future<void> reset() async {
-    await _settingsService.reset();
-
-    _settings = AISettings.defaults;
-
-    await refreshModels();
-
-    notifyListeners();
+    await _settingsService.saveSettings(settings);
   }
 }

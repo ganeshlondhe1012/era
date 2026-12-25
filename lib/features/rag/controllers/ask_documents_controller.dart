@@ -1,59 +1,45 @@
-
 import 'package:flutter/foundation.dart';
 
-import '../models/document_chunk.dart';
 import '../models/rag_query_result.dart';
-import '../services/rag_pipeline.dart';
+import '../services/python_rag_client.dart';
 
+/// Sends questions about the imported documents to the Python service.
 class AskDocumentsController extends ChangeNotifier {
-  AskDocumentsController({required this._ragPipeline});
+  AskDocumentsController({required this._client});
 
-  final RagPipeline _ragPipeline;
+  final PythonRagClient _client;
 
   bool _isSearching = false;
   RagQueryResult? _result;
   String? _error;
 
   bool get isSearching => _isSearching;
-  String? get error => _error;
+
   RagQueryResult? get result => _result;
-  String get answer => _result?.answer ?? '';
-  List<DocumentChunk> get retrievedChunks =>
-      List.unmodifiable(_result?.chunks ?? const <DocumentChunk>[]);
 
-  Future<RagQueryResult?> query({
-    required String question,
-    required String model,
-  }) async {
-    final trimmed = question.trim();
-    if (trimmed.isEmpty) return null;
+  String? get error => _error;
 
-    await _ragPipeline.ready;
+  Future<void> ask({required String question, required String model}) async {
+    if (question.trim().isEmpty || _isSearching) return;
 
     _isSearching = true;
+    _result = null;
     _error = null;
     notifyListeners();
 
     try {
-      _result = await _ragPipeline.query(
-        question: trimmed,
-        model: model,
-        topK: 5,
-      );
-      return _result;
-    } catch (e) {
-      _error = e.toString();
-      _result = null;
-      rethrow;
-    } finally {
-      _isSearching = false;
-      notifyListeners();
-    }
-  }
+      if (model.isEmpty) {
+        throw Exception(
+          'No model found. Start Ollama and install a chat model first.',
+        );
+      }
 
-  void clear() {
-    _result = null;
-    _error = null;
+      _result = await _client.query(question: question.trim(), model: model);
+    } catch (e) {
+      _error = e.toString().replaceFirst('Exception: ', '');
+    }
+
+    _isSearching = false;
     notifyListeners();
   }
 }
